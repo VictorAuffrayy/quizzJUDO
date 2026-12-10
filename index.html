@@ -667,7 +667,7 @@ const SFX = {
 /* ---------- Musique de fond (générée, en boucle) ---------- */
 const MUS = {
   on:true, mood:null, want:null, timer:null, step:0, next:0, gain:null, el:null, fade:null,
-  prep(){ if (!this.el) { this.el = new Audio('audio/attente.mp3'); this.el.loop = true; this.el.preload = 'auto'; } },
+  prep(){ if (!this.el) { this.el = new Audio('audio/attente.mp3?v=parade'); this.el.loop = true; this.el.preload = 'auto'; } },
   fileStart(){ this.prep(); const e = this.el; clearInterval(this.fade); try { e.currentTime = 0; } catch(x){} e.volume = 0; e.play().catch(() => {});
     this.fade = setInterval(() => { e.volume = Math.min(.6, e.volume + .05); if (e.volume >= .6) clearInterval(this.fade); }, 80); },
   fileStop(){ const e = this.el; if (!e || e.paused) return; clearInterval(this.fade);
