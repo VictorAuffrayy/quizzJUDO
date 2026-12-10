@@ -667,11 +667,12 @@ const SFX = {
 /* ---------- Musique de fond (générée, en boucle) ---------- */
 const MUS = {
   on:true, mood:null, want:null, timer:null, step:0, next:0, gain:null, el:null, fade:null,
-  prep(){ if (!this.el) { this.el = new Audio('audio/attente.mp3?v=parade'); this.el.loop = true; this.el.preload = 'auto'; } },
-  fileStart(){ this.prep(); const e = this.el; clearInterval(this.fade); try { e.currentTime = 0; } catch(x){} e.volume = 0; e.play().catch(() => {});
-    this.fade = setInterval(() => { e.volume = Math.min(.6, e.volume + .05); if (e.volume >= .6) clearInterval(this.fade); }, 80); },
-  fileStop(){ const e = this.el; if (!e || e.paused) return; clearInterval(this.fade);
-    this.fade = setInterval(() => { e.volume = Math.max(0, e.volume - .1); if (e.volume <= 0) { clearInterval(this.fade); e.pause(); } }, 35); },
+  FILES:{think:'audio/question-millionaire.mp3', lobby:'audio/ambiance-parade.mp3'}, VOL:{think:.6, lobby:.5}, els:{},
+  prep(){ for (const m in this.FILES) if (!this.els[m]) { const e = this.els[m] = new Audio(this.FILES[m]); e.loop = true; e.preload = 'auto'; } },
+  fileStart(m){ this.prep(); const e = this.el = this.els[m], top = this.VOL[m]; clearInterval(this.fade); clearInterval(e._f); try { e.currentTime = 0; } catch(x){} e.volume = 0; e.play().catch(() => {});
+    this.fade = setInterval(() => { e.volume = Math.min(top, e.volume + .05); if (e.volume >= top) clearInterval(this.fade); }, 80); },
+  fileStop(){ clearInterval(this.fade); for (const m in this.els) { const e = this.els[m]; if (e.paused) continue;
+    clearInterval(e._f); e._f = setInterval(() => { e.volume = Math.max(0, e.volume - .1); if (e.volume <= 0) { clearInterval(e._f); e.pause(); } }, 35); } },
   CH:{
     lobby:{bpm:116, vol:.10, chords:[[261.63,329.63,392],[196,246.94,293.66],[220,261.63,329.63],[174.61,220,261.63]]},
     think:{bpm:100, vol:.085, chords:[[220,261.63,329.63],[174.61,220,261.63],[146.83,174.61,220],[164.81,207.65,246.94]]}
@@ -680,7 +681,7 @@ const MUS = {
     this.want = mood; if (!this.on || this.mood === mood) return;
     SFX.init(); const c = SFX.ctx; if (!c) return;
     this.stop(true); this.want = mood; this.mood = mood;
-    if (mood === 'think') { this.fileStart(); return; }
+    if (this.FILES[mood]) { this.fileStart(mood); return; }
     const g = this.gain = c.createGain(); g.gain.setValueAtTime(.0001, c.currentTime); g.gain.linearRampToValueAtTime(this.CH[mood].vol, c.currentTime + 1.2); g.connect(c.destination);
     this.step = 0; this.next = c.currentTime + .1; this.timer = setInterval(() => this.sched(), 25);
   },
