@@ -660,6 +660,8 @@ const SFX = {
   whoosh(){ this.tone(300, .45, {slide:1400, v:.16}); this.noise(.35, {v:.06, hp:2500}); },
   drum(dur = 2.4){ for (let t = 0; t < dur; t += .055) this.noise(.05, {at:t, v:.04 + .14 * (t / dur), hp:150}); this.noise(.5, {at:dur, v:.3, hp:3000}); },
   fanfare(at = 0){ [[523,0],[523,.15],[523,.3],[659,.45],[784,.75],[659,1],[784,1.15],[1047,1.4]].forEach(([f, a]) => { this.tone(f, .35, {type:'sawtooth', v:.07, at:at + a}); this.tone(f / 2, .35, {type:'triangle', v:.1, at:at + a}); }); },
+  allEl:null,
+  allIn(){ if (!this.on) return; if (!this.allEl) this.allEl = new Audio('audio/tous-repondu.mp3'); const b = this.allEl; try { b.currentTime = 0; } catch(x){} b.volume = .9; b.play().catch(() => {}); },
   buzzerEl:null,
   buzzer(){ if (!this.on) return; if (!this.buzzerEl) this.buzzerEl = new Audio('audio/buzzer.mp3'); const b = this.buzzerEl; try { b.currentTime = 0; } catch(x){} b.volume = .9; b.play().catch(() => {}); },
   sad(){ [392, 370, 349, 311].forEach((f, i) => this.tone(f, i === 3 ? 1.1 : .45, {type:'triangle', at:i * .45, v:.2})); }
@@ -738,7 +740,7 @@ const ranking = () => [...H.players.values()].sort((a, b) => (b.good || 0) - (a.
 const rankOf = p => ranking().indexOf(p) + 1;
 
 function startHost(local, mode){
-  SFX.init(); MUS.prep(); if (!SFX.buzzerEl) { SFX.buzzerEl = new Audio('audio/buzzer.mp3'); SFX.buzzerEl.preload = 'auto'; } MUS.start('lobby');
+  SFX.init(); MUS.prep(); if (!SFX.buzzerEl) { SFX.buzzerEl = new Audio('audio/buzzer.mp3'); SFX.buzzerEl.preload = 'auto'; } if (!SFX.allEl) { SFX.allEl = new Audio('audio/tous-repondu.mp3'); SFX.allEl.preload = 'auto'; } MUS.start('lobby');
   const code = String(1000 + Math.floor(Math.random() * 9000));
   H = {code, local, players:new Map(), pid2key:new Map(), phase:'lobby', manche:null, qs:[], qi:-1, start:0, limit:0, tick:null,
        counts:[0,0,0,0], pin:rid(), admins:new Set(), done:new Set(), exits:[], lastOut:[], losers:[], mode:mode === 'classic' ? 'classic' : 'nul'};
@@ -781,7 +783,7 @@ function onHostMsg(pid, m){
     p.ans[qkey()] = {a, ok:a === q.c, el, counted:p.inClass};
     if (p.inClass) H.counts[a]++;
     H.net.send(pid, {t:'ack'}); renderCount();
-    if (participants().length && participants().every(x => x.ans[qkey()])) reveal();
+    if (participants().length && participants().every(x => x.ans[qkey()])) reveal(true);
   } else if (m.t === 'admin') {
     if (m.pin !== H.pin) { H.net.send(pid, {t:'adeny'}); return; }
     H.admins.add(pid); pushAdmin();
@@ -800,7 +802,7 @@ function onHostClose(pid){
   if (!p || p.pid !== pid) return;
   if (H.phase === 'lobby') H.players.delete(key); else p.on = false;
   renderLobby(); renderCount(); renderClassBar();
-  if (H.phase === 'question' && participants().length && participants().every(x => x.ans[qkey()])) reveal();
+  if (H.phase === 'question' && participants().length && participants().every(x => x.ans[qkey()])) reveal(true);
 }
 const noteOf = (p, id) => (p.notes[id] = p.notes[id] || {ok:0, el:0});
 const qkey = () => (H.manche ? H.manche.id : '') + ':' + H.qi;
@@ -886,7 +888,7 @@ function startQuestion(i){
     $('#q-timer').textContent = left; $('#q-timer').classList.toggle('low', left <= 5); if (left <= 0) reveal(); };
   tick(); H.tick = setInterval(tick, 200);
 }
-function reveal(){
+function reveal(all){
   if (H.phase !== 'question') return;
   clearInterval(H.tick); H.phase = 'reveal';
   const q = curQ(), t = H.manche, k = qkey(), good = q.a[q.c].trim();
@@ -897,7 +899,7 @@ function reveal(){
   H.players.forEach(p => { const a = p.ans[k]; if (a && a.counted && a.ok) { noteOf(p, t.id).ok++; noteOf(p, t.id).el += a.el; }
     if (a && a.ok) { p.good = (p.good || 0) + 1; p.time = (p.time || 0) + a.el; } });
   const anyGood = participants().some(p => p.ans[k] && p.ans[k].ok);
-  MUS.stop(); SFX.buzzer();
+  MUS.stop(); all === true ? SFX.allIn() : SFX.buzzer();
   let exited = [];
   if (t.final && !classic()) {
     const cls = inClass();
