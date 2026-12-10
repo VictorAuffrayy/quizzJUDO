@@ -660,11 +660,18 @@ const SFX = {
   whoosh(){ this.tone(300, .45, {slide:1400, v:.16}); this.noise(.35, {v:.06, hp:2500}); },
   drum(dur = 2.4){ for (let t = 0; t < dur; t += .055) this.noise(.05, {at:t, v:.04 + .14 * (t / dur), hp:150}); this.noise(.5, {at:dur, v:.3, hp:3000}); },
   fanfare(at = 0){ [[523,0],[523,.15],[523,.3],[659,.45],[784,.75],[659,1],[784,1.15],[1047,1.4]].forEach(([f, a]) => { this.tone(f, .35, {type:'sawtooth', v:.07, at:at + a}); this.tone(f / 2, .35, {type:'triangle', v:.1, at:at + a}); }); },
+  buzzerEl:null,
+  buzzer(){ if (!this.on) return; if (!this.buzzerEl) this.buzzerEl = new Audio('audio/buzzer.mp3'); const b = this.buzzerEl; try { b.currentTime = 0; } catch(x){} b.volume = .9; b.play().catch(() => {}); },
   sad(){ [392, 370, 349, 311].forEach((f, i) => this.tone(f, i === 3 ? 1.1 : .45, {type:'triangle', at:i * .45, v:.2})); }
 };
 /* ---------- Musique de fond (générée, en boucle) ---------- */
 const MUS = {
-  on:true, mood:null, want:null, timer:null, step:0, next:0, gain:null,
+  on:true, mood:null, want:null, timer:null, step:0, next:0, gain:null, el:null, fade:null,
+  prep(){ if (!this.el) { this.el = new Audio('audio/attente.mp3'); this.el.loop = true; this.el.preload = 'auto'; } },
+  fileStart(){ this.prep(); const e = this.el; clearInterval(this.fade); try { e.currentTime = 0; } catch(x){} e.volume = 0; e.play().catch(() => {});
+    this.fade = setInterval(() => { e.volume = Math.min(.6, e.volume + .05); if (e.volume >= .6) clearInterval(this.fade); }, 80); },
+  fileStop(){ const e = this.el; if (!e || e.paused) return; clearInterval(this.fade);
+    this.fade = setInterval(() => { e.volume = Math.max(0, e.volume - .1); if (e.volume <= 0) { clearInterval(this.fade); e.pause(); } }, 35); },
   CH:{
     lobby:{bpm:116, vol:.10, chords:[[261.63,329.63,392],[196,246.94,293.66],[220,261.63,329.63],[174.61,220,261.63]]},
     think:{bpm:100, vol:.085, chords:[[220,261.63,329.63],[174.61,220,261.63],[146.83,174.61,220],[164.81,207.65,246.94]]}
@@ -673,11 +680,13 @@ const MUS = {
     this.want = mood; if (!this.on || this.mood === mood) return;
     SFX.init(); const c = SFX.ctx; if (!c) return;
     this.stop(true); this.want = mood; this.mood = mood;
+    if (mood === 'think') { this.fileStart(); return; }
     const g = this.gain = c.createGain(); g.gain.setValueAtTime(.0001, c.currentTime); g.gain.linearRampToValueAtTime(this.CH[mood].vol, c.currentTime + 1.2); g.connect(c.destination);
     this.step = 0; this.next = c.currentTime + .1; this.timer = setInterval(() => this.sched(), 25);
   },
   stop(keepWant){
     if (!keepWant) this.want = null;
+    this.fileStop();
     clearInterval(this.timer); this.timer = null; this.mood = null;
     const c = SFX.ctx, g = this.gain; this.gain = null;
     if (g && c) { g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(Math.max(g.gain.value, .0001), c.currentTime); g.gain.linearRampToValueAtTime(.0001, c.currentTime + .5); setTimeout(() => { try { g.disconnect(); } catch(e){} }, 800); }
@@ -728,7 +737,7 @@ const ranking = () => [...H.players.values()].sort((a, b) => (b.good || 0) - (a.
 const rankOf = p => ranking().indexOf(p) + 1;
 
 function startHost(local, mode){
-  SFX.init(); MUS.start('lobby');
+  SFX.init(); MUS.prep(); if (!SFX.buzzerEl) { SFX.buzzerEl = new Audio('audio/buzzer.mp3'); SFX.buzzerEl.preload = 'auto'; } MUS.start('lobby');
   const code = String(1000 + Math.floor(Math.random() * 9000));
   H = {code, local, players:new Map(), pid2key:new Map(), phase:'lobby', manche:null, qs:[], qi:-1, start:0, limit:0, tick:null,
        counts:[0,0,0,0], pin:rid(), admins:new Set(), done:new Set(), exits:[], lastOut:[], losers:[], mode:mode === 'classic' ? 'classic' : 'nul'};
@@ -887,7 +896,7 @@ function reveal(){
   H.players.forEach(p => { const a = p.ans[k]; if (a && a.counted && a.ok) { noteOf(p, t.id).ok++; noteOf(p, t.id).el += a.el; }
     if (a && a.ok) { p.good = (p.good || 0) + 1; p.time = (p.time || 0) + a.el; } });
   const anyGood = participants().some(p => p.ans[k] && p.ans[k].ok);
-  anyGood ? SFX.good() : SFX.buzz(); MUS.stop();
+  MUS.stop(); SFX.buzzer();
   if (!q.audio) setTimeout(() => { if (H && H.phase === 'reveal') MUS.start('lobby'); }, 1600);
   let exited = [];
   if (t.final && !classic()) {
