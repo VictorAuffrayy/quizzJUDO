@@ -898,7 +898,6 @@ function reveal(){
     if (a && a.ok) { p.good = (p.good || 0) + 1; p.time = (p.time || 0) + a.el; } });
   const anyGood = participants().some(p => p.ans[k] && p.ans[k].ok);
   MUS.stop(); SFX.buzzer();
-  if (!q.audio) setTimeout(() => { if (H && H.phase === 'reveal') MUS.start('lobby'); }, 1600);
   let exited = [];
   if (t.final && !classic()) {
     const cls = inClass();
